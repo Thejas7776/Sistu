@@ -1,7 +1,8 @@
 'use client';
 
-import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { activateSistuAccount, clearActiveSistuAccount } from '@/store/useSistu';
+import GestureStyles from '@/components/GestureStyles';
 
 type User = { id: string; email: string; name: string };
 type Screen = 'checking' | 'signed-out' | 'loading-data' | 'signed-in';
@@ -16,6 +17,8 @@ export default function AuthGate({ children }: { children: ReactNode }) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     let current = true;
@@ -36,6 +39,20 @@ export default function AuthGate({ children }: { children: ReactNode }) {
     void restoreSession();
     return () => { current = false; };
   }, []);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onPointer = (event: PointerEvent) => {
+      if (menuRef.current && !menuRef.current.contains(event.target as Node)) setMenuOpen(false);
+    };
+    const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') setMenuOpen(false); };
+    document.addEventListener('pointerdown', onPointer);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('pointerdown', onPointer);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [menuOpen]);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -75,6 +92,7 @@ export default function AuthGate({ children }: { children: ReactNode }) {
       setUser(null);
       setPassword('');
       setMode('signin');
+      setMenuOpen(false);
       setScreen('signed-out');
       setBusy(false);
     }
@@ -103,7 +121,23 @@ export default function AuthGate({ children }: { children: ReactNode }) {
 
   const greeting = user?.name || user?.email || 'Your account';
   return <>
-    <div className="account-strip"><div><span className="account-avatar" aria-hidden="true">{greeting.charAt(0).toUpperCase()}</span><span className="account-copy"><small>SIGNED IN AS</small><b>{greeting}</b></span></div><button disabled={busy} onClick={signOut}>Sign out</button></div>
+    <GestureStyles />
+    <div className="account-wrap" ref={menuRef}>
+      {menuOpen && <div className="account-menu" role="menu">
+        <small>SIGNED IN AS</small>
+        <b>{greeting}</b>
+        {user?.name && user.email && <span>{user.email}</span>}
+        <button role="menuitem" disabled={busy} onClick={signOut}>{busy ? 'Signing out…' : 'Sign out'}</button>
+      </div>}
+      <button
+        className="account-fab"
+        type="button"
+        aria-label={`Account menu for ${greeting}`}
+        aria-haspopup="menu"
+        aria-expanded={menuOpen}
+        onClick={() => setMenuOpen((open) => !open)}
+      >{greeting.charAt(0).toUpperCase()}</button>
+    </div>
     {children}
   </>;
 }
