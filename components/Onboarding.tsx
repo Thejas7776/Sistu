@@ -3,6 +3,7 @@
 import { useMemo, useState, type MouseEvent } from 'react';
 import { fmt } from '@/lib/engine';
 import { celebrateDone } from '@/lib/feedback';
+import { askPermission, scheduleReminders } from '@/lib/reminders';
 import type { Kind } from '@/lib/types';
 
 type Draft = { id: string; title: string; time: string; kind: Kind; len?: string };
@@ -20,24 +21,21 @@ const KINDS: { value: Kind; label: string }[] = [
 ];
 
 const GOALS: { key: string; icon: string; name: string; desc: string; color: string; tasks: { title: string; at: number; kind: Kind; len?: string }[] }[] = [
-  { key: 'health', icon: '♥', name: 'Feel healthier', desc: 'Stretch, hydrate, walk', color: '#8bd36f', tasks: [
-    { title: 'Morning stretch', at: 0, kind: 'health', len: '10 min' },
+  { key: 'health', icon: '♥', name: 'Health', desc: 'Water and a walk', color: '#8bd36f', tasks: [
     { title: 'Drink water', at: 60, kind: 'health' },
-    { title: 'Evening walk', at: 720, kind: 'health', len: '20 min' },
+    { title: 'Walk', at: 720, kind: 'health', len: '20 min' },
   ] },
-  { key: 'focus', icon: '▣', name: 'Stay focused', desc: 'Plan, deep work, wrap up', color: '#d8f274', tasks: [
-    { title: 'Plan the day', at: 30, kind: 'work', len: '10 min' },
-    { title: 'Deep work', at: 180, kind: 'work', len: '45 min' },
-    { title: 'Wrap up and inbox', at: 600, kind: 'work', len: '20 min' },
+  { key: 'work', icon: '▣', name: 'Work', desc: 'Plan and get it done', color: '#d8f274', tasks: [
+    { title: 'Plan my day', at: 30, kind: 'work', len: '10 min' },
+    { title: 'Main task', at: 180, kind: 'work', len: '1 hr' },
   ] },
-  { key: 'study', icon: '✎', name: 'Study smarter', desc: 'Short blocks, real revision', color: '#e0a21f', tasks: [
-    { title: 'Study block', at: 240, kind: 'study', len: '30 min' },
-    { title: 'Revise notes', at: 660, kind: 'study', len: '20 min' },
+  { key: 'study', icon: '✎', name: 'Study', desc: 'Study and read', color: '#e0a21f', tasks: [
+    { title: 'Study', at: 240, kind: 'study', len: '30 min' },
+    { title: 'Read', at: 720, kind: 'study', len: '15 min' },
   ] },
-  { key: 'calm', icon: '✦', name: 'Find calm', desc: 'Quiet minute, evening wind-down', color: '#7fd1c7', tasks: [
-    { title: 'Quiet minute', at: 15, kind: 'life', len: '5 min' },
-    { title: 'Evening wind-down', at: 840, kind: 'life', len: '15 min' },
-    { title: 'Write 3 lines', at: 870, kind: 'life', len: '5 min' },
+  { key: 'life', icon: '✦', name: 'Personal', desc: 'Rest and free time', color: '#7fd1c7', tasks: [
+    { title: 'Break', at: 300, kind: 'life', len: '10 min' },
+    { title: 'Free time', at: 840, kind: 'life', len: '30 min' },
   ] },
 ];
 
@@ -65,6 +63,7 @@ const css = `
 .ob2-rise { animation: ob2-rise .6s cubic-bezier(.2, .8, .2, 1) both; }
 @keyframes ob2-rise { from { opacity: 0; transform: translateY(18px); } to { opacity: 1; transform: none; } }
 
+.ob2-stage-panel, .ob2-panel { min-width: 0; }
 .ob2-stage-panel { position: relative; display: grid; align-content: start; gap: 12px; overflow: hidden; padding: 30px; border-radius: 28px; color: #fff; background: radial-gradient(circle at 80% 12%, #2a7d73 0%, transparent 55%), linear-gradient(145deg, #0f3b3d 0%, #17494a 55%, #11302f 100%); box-shadow: 0 24px 60px #17343b40; }
 .ob2-kicker { display: inline-flex; align-items: center; gap: 8px; color: #d8f274; font-size: 11px; font-weight: 800; letter-spacing: .14em; }
 .ob2-kicker i { width: 8px; height: 8px; border-radius: 50%; background: #d8f274; animation: ob2-blink 1.6s ease-in-out infinite; }
@@ -118,8 +117,8 @@ const css = `
 .ob2-wake { display: flex; flex-wrap: wrap; gap: 8px; }
 .ob2-chip { min-height: 44px; padding: 0 18px; border: 2px solid #dce6e2; border-radius: 14px; background: #f6faf8; color: #4a5a60; font-size: 15px; font-weight: 800; font-variant-numeric: tabular-nums; cursor: pointer; transition: all .15s ease; }
 .ob2-chip.on { border-color: #0f5c55; background: #0f5c55; color: #fff; transform: translateY(-2px); }
-.ob2-field { display: grid; gap: 7px; color: #17343b; font-size: 12px; font-weight: 700; }
-.ob2-field input[type='time'], .ob2-field input[type='text'] { min-height: 46px; padding: 0 14px; border: 1.5px solid #dce6e2; border-radius: 14px; background: #fff; color: #17343b; font-size: 15px; font-weight: 600; outline: none; transition: border-color .15s ease, box-shadow .15s ease; }
+.ob2-field { display: grid; gap: 7px; min-width: 0; color: #17343b; font-size: 12px; font-weight: 700; }
+.ob2-field input[type='time'], .ob2-field input[type='text'] { box-sizing: border-box; width: 100%; min-width: 0; min-height: 46px; padding: 0 14px; border: 1.5px solid #dce6e2; border-radius: 14px; background: #fff; color: #17343b; font-size: 16px; font-weight: 600; outline: none; transition: border-color .15s ease, box-shadow .15s ease; }
 .ob2-field input:focus { border-color: #16786f; box-shadow: 0 0 0 4px #16786f1f; }
 
 .ob2-list { display: grid; gap: 8px; max-height: 300px; overflow-y: auto; padding-right: 2px; }
@@ -136,7 +135,7 @@ const css = `
 .ob2-empty { padding: 18px; border: 1.5px dashed #c3d0cb; border-radius: 16px; color: #666b80; font-size: 13px; text-align: center; }
 
 .ob2-add { display: grid; gap: 10px; padding: 14px; border: 1.5px dashed #b9c9c4; border-radius: 18px; background: #f6faf8; }
-.ob2-add-row { display: grid; grid-template-columns: 1fr 120px; gap: 10px; }
+.ob2-add-row { display: grid; grid-template-columns: minmax(0, 1fr) 120px; gap: 10px; }
 .ob2-seg { display: flex; flex-wrap: wrap; gap: 6px; }
 .ob2-seg button { min-height: 34px; padding: 0 12px; border: 1.5px solid #dce6e2; border-radius: 10px; background: #fff; color: #4a5a60; font-size: 12px; font-weight: 700; cursor: pointer; transition: all .15s ease; }
 .ob2-seg button.on { border-color: #0f5c55; background: #0f5c55; color: #fff; }
@@ -153,10 +152,24 @@ const css = `
 .ob2-note { margin: 0; color: #8a94a0; font-size: 12px; text-align: center; }
 
 @media (max-width: 860px) {
-  .ob2 { grid-template-columns: 1fr; }
-  .ob2-stage-panel { padding: 22px 18px; }
-  .ob2-panel { padding: 20px 16px; }
-  .ob2-steps li { padding: 8px; font-size: 11px; }
+  .ob2 { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  .ob2-stage-panel { padding: 22px 18px; border-radius: 24px; }
+  .ob2-panel { padding: 20px 16px; border-radius: 24px; }
+  .ob2-stage { width: min(100%, 300px); }
+}
+@media (max-width: 520px) {
+  .ob2-stage-panel p { font-size: 13px; }
+  .ob2-center { padding: 0 64px; }
+  .ob2-steps { gap: 6px; }
+  .ob2-steps li { justify-content: center; gap: 5px; padding: 8px 4px; font-size: 11px; }
+  .ob2-steps li span { flex: none; width: 18px; height: 18px; }
+  .ob2-slide h2 { font-size: 22px; }
+  .ob2-goals { gap: 10px; }
+  .ob2-goal { padding: 14px 12px; }
+  .ob2-add-row { grid-template-columns: minmax(0, 1fr); }
+  .ob2-nav { flex-direction: column-reverse; align-items: stretch; }
+  .ob2-nav > * { flex: none; width: 100%; }
+  .ob2-back, .ob2-skip { min-height: 44px; text-align: center; }
 }
 @media (prefers-reduced-motion: reduce) {
   .ob2-rise, .ob2-spin, .ob2-pop, .ob2-slide, .ob2-kicker i { animation: none; }
@@ -187,7 +200,7 @@ export default function Onboarding({ now, onLaunch }: {
 
   const active = all.filter((draft) => !off.includes(draft.id));
 
-   const nodes = useMemo(() => {
+  const nodes = useMemo(() => {
     const sorted = [...active].sort((a, b) => (toMinutes(a.time) ?? 0) - (toMinutes(b.time) ?? 0));
     const result: { draft: Draft; x: number; y: number }[] = [];
     let last = -999;
@@ -224,10 +237,12 @@ export default function Onboarding({ now, onLaunch }: {
     setCustomTitle('');
   }
 
-  function launch(event: MouseEvent<HTMLButtonElement>) {
+  async function launch(event: MouseEvent<HTMLButtonElement>) {
     if (!active.length) return;
     celebrateDone(event.clientX, event.clientY);
-    onLaunch(active.map(({ title, time, kind, len }) => ({ title, time, kind, len })));
+    const tasks = active.map(({ title, time, kind, len }) => ({ title, time, kind, len }));
+    if (await askPermission()) scheduleReminders(tasks);
+    onLaunch(tasks);
   }
 
   return (
@@ -286,7 +301,7 @@ export default function Onboarding({ now, onLaunch }: {
 
         {step === 0 && <div className="ob2-slide" key="goals">
           <h2>What do you want more of?</h2>
-          <p>Pick as many as you like. Śistu will suggest tasks for each one.</p>
+          <p>Pick as many as you like. Śistu will add simple tasks for each one.</p>
           <div className="ob2-goals">
             {GOALS.map((goal) => (
               <button key={goal.key} type="button" aria-pressed={goals.includes(goal.key)} className={`ob2-goal ${goals.includes(goal.key) ? 'on' : ''}`} onClick={() => toggleGoal(goal.key)}>
@@ -299,7 +314,7 @@ export default function Onboarding({ now, onLaunch }: {
           </div>
           <div className="ob2-nav">
             <button type="button" className="ob2-skip" onClick={() => setStep(2)}>Skip, I’ll add my own</button>
-            <button type="button" className="ob2-next" disabled={!goals.length} onClick={() => setStep(1)}>Next →</button>
+            <button type="button" className="ob2-next" onClick={() => setStep(goals.length ? 1 : 2)}>Next →</button>
           </div>
         </div>}
 
